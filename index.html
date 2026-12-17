@@ -191,7 +191,7 @@
 
   <!-- PASSO 3 -->
   <section class="card hidden" id="tela-equipe">
-    <div class="passo">Passo 3 · só para gestores</div>
+    <div class="passo" id="passo3-rotulo">Passo 3 · só para gestores</div>
     <h2>Sua equipe</h2>
     <p style="font-weight:700;margin:8px 0">Escreva um agradecimento verdadeiro para cada pessoa da sua equipe. Ele vai aparecer no telão quando ela chegar.</p>
     <p class="dica">Fale de algo concreto que a pessoa fez em 2026 e de como ela contribuiu. Ex.: “Luana, obrigado por cada evento que você fez acontecer e por levar a marca Produtécnica mais longe.”</p>
@@ -324,7 +324,7 @@ function renderLista(container, lista, aoEscolher, vazio) {
   if (!lista.length) { if (vazio) container.append(el('p', { class: 'dica' }, vazio)); return; }
   lista.forEach(p => container.append(
     el('button', { class: 'item', type: 'button', onclick: () => aoEscolher(p) },
-      el('b', {}, p.nome), el('span', {}, [p.cargo, p.setor].filter(Boolean).join(' · ')))
+      el('b', {}, p.nome), el('span', {}, p.depoimento ? 'Depoimento para a equipe' : [p.cargo, p.setor].filter(Boolean).join(' · ')))
   ));
 }
 
@@ -354,7 +354,7 @@ $('btn-sou-eu').onclick = async () => {
   if (!r.ok) { alert(r.erro || 'Erro ao carregar.'); mostrar('tela-quem'); return; }
   if (r.encerrado) { mostrar('tela-encerrado'); return; }
   carregarDados(r);
-  irPresenca();
+  if (r.soDepoimento) irEquipe(); else irPresenca();
 };
 
 function carregarDados(r) {
@@ -456,6 +456,11 @@ function irPresenca() { mostrar('tela-presenca'); }
 
 /* ===== Passo 3 ===== */
 function irEquipe() {
+  const so = !!estado.dados.soDepoimento;
+  $('passo3-rotulo').textContent = so ? 'Depoimentos' : 'Passo 3 · só para gestores';
+  $('btn-voltar-presenca').classList.toggle('hidden', so);
+  $('btn-enviar-tudo').textContent = so ? 'Enviar mensagens' : 'Enviar tudo';
+  document.querySelectorAll('.primeiro-nome').forEach(x => x.textContent = primeiroNome(estado.eu.nome));
   renderEquipe();
   $('bloco-add').classList.add('hidden');
   $('erro-equipe').classList.add('hidden');
@@ -488,7 +493,7 @@ function renderEquipe() {
 }
 $('btn-add').onclick = () => { $('bloco-add').classList.toggle('hidden'); $('busca-add').value = ''; $('lista-add').replaceChildren(); $('busca-add').focus(); };
 $('busca-add').addEventListener('input', () => {
-  const excluir = new Set(estado.equipe.map(m => m.id).concat([estado.eu.id]));
+  const excluir = new Set(estado.equipe.map(m => m.id).concat([estado.eu.id], estado.pessoas.filter(p => p.depoimento).map(p => p.id)));
   const v = $('busca-add').value;
   renderLista($('lista-add'), filtrar(v, excluir), (p) => {
     estado.equipe.push({ id: p.id, nome: p.nome, cargo: p.cargo, setor: p.setor, tipo: 'adicionado', texto: '', miniatura: '' });
@@ -517,6 +522,18 @@ function salvarMensagens() {
 
 /* ===== Envio ===== */
 async function enviarTudo(comMensagens) {
+  if (estado.dados.soDepoimento) {
+    mostrar('tela-enviando'); $('enviando-txt').textContent = 'Salvando mensagens…';
+    const rm = await salvarMensagens();
+    if (!rm.ok) { mostrarErroEquipe(rm); return; }
+    const feitas = estado.equipe.filter(m => m.texto.trim()).length;
+    $('fim-badge').textContent = 'Enviado!';
+    $('fim-titulo').textContent = 'Obrigado, ' + primeiroNome(estado.eu.nome) + '! 💚';
+    $('fim-resumo').replaceChildren(el('li', {}, '💬 Mensagens escritas: ', el('b', {}, feitas + ' de ' + estado.equipe.length)),
+      el('li', {}, 'Elas vão aparecer no telão quando cada pessoa chegar à festa.'));
+    mostrar('tela-fim');
+    return;
+  }
   mostrar('tela-enviando');
   $('enviando-txt').textContent = estado.foto ? 'Enviando sua foto… (pode levar alguns segundos)' : 'Enviando…';
   const autoriza = $('autoriza').checked;
@@ -562,7 +579,8 @@ $('btn-editar').onclick = async () => {
   const r = await api({ acao: 'eu', id: estado.eu.id });
   if (!r.ok) { alert(r.erro || 'Erro.'); mostrar('tela-fim'); return; }
   if (r.encerrado) { mostrar('tela-encerrado'); return; }
-  carregarDados(r); irPresenca();
+  carregarDados(r);
+  if (r.soDepoimento) irEquipe(); else irPresenca();
 };
 
 /* ===== Painel do organizador ===== */
